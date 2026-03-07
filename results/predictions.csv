@@ -1,0 +1,4 @@
+customerID,churn_probability,churn_prediction
+0001-TEST,0.5443,1
+0002-TEST,0.866,1
+0003-TEST,0.0522,0

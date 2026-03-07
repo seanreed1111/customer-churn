@@ -1,0 +1,4 @@
+model,roc_auc,precision_1,recall_1,f1_1
+logistic_regression,0.8417,0.5052,0.7834,0.6143
+random_forest,0.8182,0.6081,0.4813,0.5373
+xgboost,0.8108,0.543,0.6417,0.5882
