@@ -2,7 +2,6 @@ import pathlib
 import joblib
 import polars as pl
 import pandas as pd
-from sklearn.base import clone
 from sklearn.pipeline import Pipeline
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
@@ -38,31 +37,38 @@ if __name__ == "__main__":
     ]
     nominal_cols     = ["InternetService", "Contract", "PaymentMethod"]
 
-    preprocessor = ColumnTransformer(
-        transformers=[
-            ("numeric", Pipeline([
-                ("imputer", SimpleImputer(strategy="median")),
-                ("scaler",  StandardScaler()),
-            ]), numeric_cols),
+    def make_preprocessor(drop):
+        return ColumnTransformer(
+            transformers=[
+                ("numeric", Pipeline([
+                    ("imputer", SimpleImputer(strategy="median")),
+                    ("scaler",  StandardScaler()),
+                ]), numeric_cols),
 
-            ("binary", Pipeline([
-                ("encoder", OrdinalEncoder(
-                    categories=[["Female", "Male"]] + [["No", "Yes"]] * (len(binary_cols) - 1)
-                )),
-            ]), binary_cols),
+                ("binary", Pipeline([
+                    ("encoder", OrdinalEncoder(
+                        categories=[["Female", "Male"]] + [["No", "Yes"]] * (len(binary_cols) - 1)
+                    )),
+                ]), binary_cols),
 
-            ("service", Pipeline([
-                ("encoder", OneHotEncoder(drop="first", sparse_output=False, handle_unknown="ignore")),
-            ]), service_cols),
+                ("service", Pipeline([
+                    ("encoder", OneHotEncoder(drop=drop, sparse_output=False, handle_unknown="ignore")),
+                ]), service_cols),
 
-            ("nominal", Pipeline([
-                ("encoder", OneHotEncoder(drop="first", sparse_output=False, handle_unknown="ignore")),
-            ]), nominal_cols),
+                ("nominal", Pipeline([
+                    ("encoder", OneHotEncoder(drop=drop, sparse_output=False, handle_unknown="ignore")),
+                ]), nominal_cols),
 
-            ("passthrough", "passthrough", passthrough_cols),
-        ],
-        remainder="drop",
-    )
+                ("passthrough", "passthrough", passthrough_cols),
+            ],
+            remainder="drop",
+        )
+
+    PREPROCESSOR_DROP = {
+        "logistic_regression": "first",
+        "random_forest":       None,
+        "xgboost":             None,
+    }
 
     classifiers = {
         "logistic_regression": LogisticRegression(
@@ -87,7 +93,7 @@ if __name__ == "__main__":
 
     pipelines = {
         name: Pipeline([
-            ("preprocessor", clone(preprocessor)),
+            ("preprocessor", make_preprocessor(PREPROCESSOR_DROP[name])),
             ("classifier", clf),
         ])
         for name, clf in classifiers.items()
@@ -100,9 +106,11 @@ if __name__ == "__main__":
         random_state=42,
     )
 
-    n_features = clone(preprocessor).fit_transform(X_train).shape[1]
-    print(f"Preprocessed feature count: {n_features}")  # expected: 30
-    assert n_features > 0, "Preprocessor produced zero features — check column lists"
+    n_features_lr   = make_preprocessor("first").fit_transform(X_train).shape[1]
+    n_features_tree = make_preprocessor(None).fit_transform(X_train).shape[1]
+    print(f"Preprocessed feature counts — LR: {n_features_lr} (expected 30), trees: {n_features_tree} (expected 40)")
+    assert n_features_lr   == 30, f"LR preprocessor: expected 30 features, got {n_features_lr}"
+    assert n_features_tree == 40, f"Tree preprocessor: expected 40 features, got {n_features_tree}"
 
     results = []
 
